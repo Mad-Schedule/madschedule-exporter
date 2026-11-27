@@ -4,7 +4,7 @@
 
 A Tampermonkey userscript that exports the currently displayed UW–Madison Course Schedule as MadSchedule JSON v1.
 
-- 保留课程、LEC / DIS / LAB 等组件、每周上课安排、线上授课状态、地点和可见考试。
+- 保留课程、LEC / DIS / LAB 等组件、每周上课安排、上课起止日期、线上授课状态、地点和可见考试。
 - 点击后在浏览器本地提取、校验并下载，不发送课表、不添加追踪或分析请求。
 - 不导出 NetID、密码、Cookie、认证令牌、Duo 数据或原始网页。
 - 无运行时依赖；安装只需要一个 `.user.js` 文件。
@@ -33,8 +33,8 @@ GitHub 安装链接在脚本上传到公开仓库的 `main` 分支后生效。Gr
 
 - 只导出当前显示的一个学期；切换学期后可再次导出。
 - 只在 `https://mumaaenroll.services.wisc.edu/courses-schedule` 及末尾带 `/` 的页面运行。
-- 导出采用 JSON v1；不下载或生成 `academicCalendar`，不推测页面未提供的日期范围。
-- 空课表的官方页面结构尚未核验，因此脚本会拒绝导出空快照。
+- 导出采用 JSON v1；不下载或生成 `academicCalendar`。页面列出上课起止日期时保留，未列出时不推测。
+- 所选学期没有选课时，脚本会提示并停止导出，不生成空快照。
 - 页面结构变化、课程区域不完整或学期切换未完成时，会停止导出并显示原因。
 - 导出文件包含个人课程安排，分享前请自行检查内容。
 
@@ -55,6 +55,8 @@ npm run check
 ├── mad-schedule-exporter.user.js   # 唯一安装 / 发布文件
 ├── exporter.test.mjs              # 提取、转换、校验回归测试
 ├── distribution.test.mjs          # 版本、权限、发布地址检查
+├── mini-dom.mjs                   # 测试用的最小 DOM
+├── fixtures/                      # 合成的 Course Schedule 页面
 ├── contracts/                    # 自包含的 v1 契约与合成身份向量
 ├── docs/
 │   ├── DEVELOPMENT.md             # 适配逻辑与维护说明

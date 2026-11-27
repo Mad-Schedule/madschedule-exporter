@@ -2,7 +2,7 @@
 // @name         MadSchedule Exporter
 // @name:zh-CN   MadSchedule 课表导出助手
 // @namespace    mad-schedule
-// @version      1.0.2
+// @version      1.0.3
 // @description  Export the currently displayed UW–Madison Course Schedule to a json file that can be used in MadSchedule.
 // @description:zh-CN 将 UW–Madison 官方页面当前显示的课表导出为可在MadSchedule中导入的JSON文件。
 // @author       MadSchedule
@@ -54,11 +54,13 @@
 
   const SCHEMA_VERSION = 1;
   const TIME_ZONE = 'America/Chicago';
-  const PARSER_VERSION = 'uw-course-schedule-2026-09-09.4';
+  const PARSER_VERSION = 'uw-course-schedule-2026-11-27.1';
   const PAGE_IDENTIFIER = 'uw-course-schedule';
   const MAX_REVISION = 9007199254740991;
 
   const meetingKeys = ['exam', 'online', 'meetingOrExamNumber', 'location', 'dayInitials', 'start', 'end', 'footnotes'];
+  // Added by the 2026-11-27 page; absent on the 2026-09-09 page.
+  const meetingOptionalKeys = ['startDate', 'endDate'];
 
   // UW term codes are monotonic integers (1264 Spring 2026 < 1266 Summer 2026 <
   // 1272 Fall 2026 < 1274 Spring 2027 …). "Latest term" is the highest code among
@@ -119,11 +121,12 @@
     require(new Set(values).size === values.length, '重复来源标识', 'schemaMismatch');
   }
 
-  // Mirrors the adapter's strict key check: no unmapped keys, no missing keys.
-  function keys(value, allowed, code) {
+  // Mirrors the adapter's strict key check: every field must be mapped and no
+  // required field may be missing. `optional` fields were added by a later page version.
+  function keys(value, required, code, optional = []) {
     require(value && typeof value === 'object' && !Array.isArray(value), '字段不是对象', code);
-    require(Object.keys(value).every(k => allowed.includes(k)), '出现未经映射的新字段', code);
-    require(allowed.every(k => Object.prototype.hasOwnProperty.call(value, k)), '必要字段缺失', code);
+    require(Object.keys(value).every(k => required.includes(k) || optional.includes(k)), '出现未经映射的新字段', code);
+    require(required.every(k => Object.prototype.hasOwnProperty.call(value, k)), '必要字段缺失', code);
   }
 
   // --- SourceField constructors (mirror ScheduleModels.SourceField) -----------
@@ -316,6 +319,62 @@
   }
 
   // --- UW raw extraction (mirrors inspect-schedule.js) ------------------------
+  //
+  // Two observed page layouts are supported: 2026-09-09 and 2026-11-27 (adds a
+  // "Courses" toolbar inside the course list, an ICS `exportData` string,
+  // per-meeting `startDate` / `endDate`, and "None provided" placeholders).
+  // The visible course list is located by its text labels and DOM relationships,
+  // not by CSS classes or child order, and only plain DOM properties are used
+  // (children, id, tagName, textContent, getAttribute, nextElementSibling).
+
+  const norm = value => (value ?? '').replace(/\s+/g, ' ').trim();
+  const kids = element => [...(element?.children ?? [])];
+  const descendants = root => {
+    const found = [];
+    const walk = element => { for (const child of kids(element)) { found.push(child); walk(child); } };
+    if (root) walk(root);
+    return found;
+  };
+  const tag = element => (element?.tagName ?? '').toUpperCase();
+  const isList = element => ['UL', 'OL'].includes(tag(element)) || element?.getAttribute?.('role') === 'list';
+  const listItems = list => kids(list).filter(x => tag(x) === 'LI' || x.getAttribute?.('role') === 'listitem');
+  // The 2026-11 layout shows one "None provided" item in a section with no entries.
+  const placeholder = /^(none provided|none|not provided|no exams?( scheduled)?)$/i;
+  const entries = (list, expected) => {
+    const items = listItems(list);
+    return expected === 0 && items.length === 1 && placeholder.test(norm(items[0].textContent)) ? [] : items;
+  };
+
+  // The official GET term form's select. The id is preferred; the field name is the fallback.
+  function termSelect(document) {
+    const byID = document.getElementById?.('term-code');
+    if (byID && tag(byID) === 'SELECT') return byID;
+    const named = descendants(document.documentElement ?? document.body)
+      .filter(x => tag(x) === 'SELECT' && x.getAttribute('name') === 'termCode');
+    return named.length === 1 ? named[0] : null;
+  }
+
+  function selectedTerm(document) {
+    const chosen = [...(termSelect(document)?.selectedOptions ?? [])];
+    require(chosen.length === 1 && /^[0-9]{4}$/.test(chosen[0].value) && text(chosen[0].text), '学期未就绪', 'termNotFound');
+    return { code: chosen[0].value, name: chosen[0].text.trim() };
+  }
+
+  // A visible course region is any element with a direct child labelled "Weekly Meetings".
+  // Toolbars, headings and copy buttons around the list never carry that label.
+  const labelled = (region, label) => kids(region).filter(x => norm(x.textContent) === label);
+  // A label wrapped in another element (<strong><span>…</span></strong>) is not a region itself.
+  const courseRegions = document => descendants(document.body).filter(x =>
+    labelled(x, 'Weekly Meetings').length === 1 && norm(x.textContent) !== 'Weekly Meetings');
+
+  // The list that follows a section label, skipping line breaks or spacing wrappers.
+  const listAfter = label => {
+    for (let next = label.nextElementSibling; next; next = next.nextElementSibling) {
+      if (isList(next)) return next;
+      if (tag(next) !== 'BR' && norm(next.textContent)) return null;
+    }
+    return null;
+  };
 
   const dateTime = value => {
     require(typeof value === 'string', '日期时间类型错误', 'unrecognizedMeetingFormat');
@@ -329,6 +388,24 @@
     const offset = (Date.parse(b.date + 'T00:00:00Z') - Date.parse(a.date + 'T00:00:00Z')) / 86400000;
     require(offset === 0 || offset === 1, '时间跨日范围未知', 'unrecognizedMeetingFormat');
     return known({ start: a.time, end: b.time, endDayOffset: offset });
+  };
+
+  // startDate / endDate are local Chicago midnights ("2026-09-02T00:00:00-05:00") or plain dates.
+  const localDate = value => {
+    require(typeof value === 'string', '上课日期类型错误', 'unrecognizedMeetingFormat');
+    const m = value.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00(?::00)?(?:-0[56]:00)?)?$/);
+    require(m && !Number.isNaN(Date.parse(m[1] + 'T00:00:00Z')), '上课日期格式或时区未经核验', 'unrecognizedMeetingFormat');
+    return m[1];
+  };
+
+  // Only a meeting that states both dates has a date range; otherwise the page did not provide one.
+  const dateRange = m => {
+    const start = m.startDate ?? null, end = m.endDate ?? null;
+    if (start === null && end === null) return missing();
+    require(start !== null && end !== null, '上课日期范围不完整', 'unrecognizedMeetingFormat');
+    const a = localDate(start), b = localDate(end);
+    require(a <= b, '上课日期范围无效', 'unrecognizedMeetingFormat');
+    return known({ start: a, endInclusive: b });
   };
 
   // Canonical form used only to cross-check the class/course mapping. Exam
@@ -350,11 +427,11 @@
   }
 
   function parseMeetings(c) {
-    return c.meetings.map(m => {
-      keys(m, meetingKeys, 'unrecognizedCourseStructure');
+    const meetings = c.meetings.map(m => {
+      keys(m, meetingKeys, 'unrecognizedCourseStructure', meetingOptionalKeys);
       require(m.exam === false && typeof m.online === 'boolean' && text(m.meetingOrExamNumber), 'meeting 类型未知', 'unrecognizedMeetingFormat');
       const online = m.online || /\bONLINE\b/i.test(m.location || '');
-      const base = { id: m.meetingOrExamNumber, dates: na(), dateRange: missing(), location: parseLocation(m.location), deliveryMode: known(online ? 'online' : 'inPerson') };
+      const base = { id: m.meetingOrExamNumber, dates: na(), dateRange: dateRange(m), location: parseLocation(m.location), deliveryMode: known(online ? 'online' : 'inPerson') };
       if (online && m.start === null && m.end === null) {
         return { ...base, onlineMode: 'asynchronous', kind: 'unscheduled', weekdays: na(), dates: na(), time: na(), dateRange: na() };
       }
@@ -371,13 +448,19 @@
       require(/^2023-01-0[1-7]$/.test(anchor), '每周时间占位日期已变化，需要复核', 'unrecognizedMeetingFormat');
       return { ...base, kind: 'weekly', weekdays: known(days), time: range(m.start, m.end) };
     });
+    // A section listed without any meeting (for example field work) is kept as one unscheduled
+    // meeting whose days, time and place the page did not provide, so the section is not lost.
+    if (meetings.length === 0) {
+      meetings.push({ id: 'unscheduled', kind: 'unscheduled', weekdays: missing(), dates: na(), time: missing(), dateRange: missing(), location: missing(), deliveryMode: known('inPerson') });
+    }
+    return meetings;
   }
 
   function parseExams(c, course, sameExam) {
     // Only the student's visible course exam list is authoritative. Component
     // records may contain additional rooms not displayed to this user.
+    // An exam's startDate / endDate repeat the class dates; its own date comes from start.
     const exams = course.exams.filter(e => c.exams.some(x => sameExam(e, x))).map(e => {
-      keys(e, meetingKeys, 'unrecognizedCourseStructure');
       require(e.exam === true && text(e.meetingOrExamNumber) && e.dayInitials === null, '考试结构未知', 'unrecognizedMeetingFormat');
       const absent = e.start === null && e.end === null;
       return {
@@ -391,12 +474,19 @@
     return course.exams.length ? known(exams) : missing('No exam entries in visible page');
   }
 
-  function parseComponent(c, course, data, visibleComponents, sameExam) {
+  // `visible` holds the course's meeting list items and, for each, the descendants carrying an id.
+  function parseComponent(c, course, data, visible, sameExam) {
     keys(c, ['id', 'type', 'sectionNumber', 'meetings', 'exams'], 'unrecognizedCourseStructure');
     require([c.id, c.type, c.sectionNumber].every(text), '组件标识缺失', 'unrecognizedCourseStructure');
     require(same(data.classes.find(x => x.id === c.id), c) && same(data.courseForClassId[c.id], course), '课程与组件关联冲突', 'schemaMismatch');
-    require(Array.isArray(c.meetings) && c.meetings.length > 0 && Array.isArray(c.exams), 'meeting 或考试字段缺失', 'unrecognizedCourseStructure');
-    require(visibleComponents.filter(x => x.id === c.id && x.textContent.trim() === `${c.type} ${c.sectionNumber}`).length === c.meetings.length, '组件未完整显示', 'pageMismatch');
+    require(Array.isArray(c.meetings) && Array.isArray(c.exams), 'meeting 或考试字段缺失', 'unrecognizedCourseStructure');
+    const label = `${c.type} ${c.sectionNumber}`;
+    // Items carry the component's official ID on themselves or a descendant; if a later
+    // layout drops those IDs, the visible "LEC 001" label is matched instead.
+    const shown = visible.items.filter((li, i) => visible.useIDs
+      ? visible.itemIDs[i].some(x => x.id === c.id && norm(x.textContent) === label)
+      : [li, ...descendants(li)].some(x => norm(x.textContent) === label));
+    require(shown.length === c.meetings.length, '组件未完整显示', 'pageMismatch');
     unique(c.meetings.map(m => m.meetingOrExamNumber));
     unique(c.exams.map(e => e.meetingOrExamNumber));
     return {
@@ -410,22 +500,22 @@
       officialComponentID: known(c.id),
       type: c.type,
       section: c.sectionNumber,
-      session: known(`${c.type} ${c.sectionNumber}`),
+      session: known(label),
       meetings: parseMeetings(c),
       exams: parseExams(c, course, sameExam),
     };
   }
 
   function parseTerm(data, document) {
-    const selected = document.querySelector('#term-code')?.selectedOptions;
-    require(selected?.length === 1 && text(data.termCode), '学期未就绪', 'termNotFound');
-    require(selected[0].value === data.termCode, '学期切换尚未完成', 'termNotFound');
+    const selected = selectedTerm(document);
+    require(text(data.termCode), '学期未就绪', 'termNotFound');
+    require(selected.code === data.termCode, '学期切换尚未完成', 'termNotFound');
     const term = data.terms?.available?.find(t => t.code === data.termCode);
-    require(term && term.name === selected[0].text.trim(), '学期名称不一致', 'termNotFound');
+    require(term && term.name === selected.name, '学期名称不一致', 'termNotFound');
     return term;
   }
 
-  function parseCourses(data, document, regions) {
+  function parseCourses(data, regions) {
     const rows = [];
     for (const course of data.courses) {
       keys(course, ['id', 'catalogNumber', 'subject', 'subjectShortDesc', 'subjectCode', 'title', 'color', 'exams'], 'unrecognizedCourseStructure');
@@ -433,35 +523,45 @@
       const components = data.classesForCourseId[course.id];
       require(Array.isArray(components) && components.length > 0 && Array.isArray(course.exams), '组件或考试区域缺失', 'unrecognizedCourseStructure');
       unique(components.map(c => c.id));
-      const heading = `${course.subjectShortDesc} ${course.catalogNumber}: ${course.title}`;
-      const matchedRegions = regions.filter(r => r.querySelector('strong.fs-3')?.textContent.trim() === heading);
+      const heading = norm(`${course.subjectShortDesc} ${course.catalogNumber}: ${course.title}`);
+      const matchedRegions = regions.filter(r => labelled(r, heading).length === 1);
       require(matchedRegions.length === 1, '课程标题无法与可见区域对应', 'pageMismatch');
       const region = matchedRegions[0];
-      const headingNodes = [...region.querySelectorAll(':scope > strong')];
-      const headings = headingNodes.map(x => x.textContent.trim());
-      require(headings.includes('Weekly Meetings') && headings.includes('Exams'), '每周课表或考试区域未就绪', 'pageMismatch');
-      const examList = headingNodes.find(x => x.textContent.trim() === 'Exams').nextElementSibling;
-      require(examList?.tagName === 'UL', '可见考试区域结构未知', 'unrecognizedCourseStructure');
-      const displayedExams = [...examList.querySelectorAll(':scope > li > span')];
+      const weeklyLabels = labelled(region, 'Weekly Meetings'), examLabels = labelled(region, 'Exams');
+      require(weeklyLabels.length === 1 && examLabels.length === 1, '每周课表或考试区域未就绪', 'pageMismatch');
+      const weeklyList = listAfter(weeklyLabels[0]), examList = listAfter(examLabels[0]);
+      require(weeklyList && examList, '可见考试区域结构未知', 'unrecognizedCourseStructure');
+      const displayedExams = entries(examList, course.exams.length);
       require(displayedExams.length === course.exams.length, '可见考试数量不一致', 'pageMismatch');
       course.exams.forEach((e, i) => {
-        keys(e, meetingKeys, 'unrecognizedCourseStructure');
-        if (text(e.location)) require(displayedExams[i].textContent.replace(/\s+/g, ' ').includes(e.location), '可见考试地点不一致', 'pageMismatch');
+        keys(e, meetingKeys, 'unrecognizedCourseStructure', meetingOptionalKeys);
+        if (text(e.location)) require(norm(displayedExams[i].textContent).includes(norm(e.location)), '可见考试地点不一致', 'pageMismatch');
       });
-      const visibleComponents = [...region.querySelectorAll('ul strong[id]')];
-      require(visibleComponents.length === components.reduce((n, c) => n + (c.meetings?.length || 0), 0), '可见 meeting 数量不一致', 'pageMismatch');
+      // One visible list item per meeting.
+      const meetingCount = components.reduce((n, c) => n + (Array.isArray(c.meetings) ? c.meetings.length : 0), 0);
+      const items = entries(weeklyList, meetingCount);
+      require(items.length === meetingCount, '可见 meeting 数量不一致', 'pageMismatch');
+      const itemIDs = items.map(li => [li, ...descendants(li)].filter(x => text(x.id)));
+      const visible = { items, itemIDs, useIDs: itemIDs.some(x => x.length > 0) };
       const courseExams = components.flatMap(c => c.exams || []);
       const examIdentity = e => [e.exam, e.meetingOrExamNumber, e.dayInitials, e.start, e.end, e.online];
       const sameExam = (a, b) => JSON.stringify(examIdentity(a)) === JSON.stringify(examIdentity(b));
       unique(course.exams.map(e => e.meetingOrExamNumber));
       require(course.exams.every(e => courseExams.some(x => sameExam(e, x))), '考试关联区域不一致', 'pageMismatch');
-      for (const c of components) rows.push(parseComponent(c, course, data, visibleComponents, sameExam));
+      for (const c of components) rows.push(parseComponent(c, course, data, visible, sameExam));
     }
     return rows;
   }
 
+  const NO_ENROLLMENTS = '所选学期没有选课，没有可导出的课表';
+
   function extractUWRawSchedule(document) {
     const scripts = [...document.scripts].filter(s => !s.src && s.type === 'module' && s.textContent.includes('const data = '));
+    const pageText = document.body?.innerText || document.body?.textContent || '';
+    // A term the student has not enrolled in (for example next term before registration).
+    if (/No enrollments for selected term/i.test(pageText) && courseRegions(document).length === 0) {
+      fail(NO_ENROLLMENTS, 'noEnrollments');
+    }
     require(scripts.length === 1, '课表内嵌数据结构尚未核验', 'scheduleDataNotFound');
     const matches = [...scripts[0].textContent.matchAll(/const data = (\{[^\n]+\});/g)];
     require(matches.length === 1 && matches[0][1].length < 4000000, '课表 JSON 边界未知或超限', 'scheduleDataNotFound');
@@ -471,25 +571,34 @@
     } catch {
       fail('内嵌 JSON 无法解析', 'scheduleDataNotFound');
     }
-    keys(data, ['netId', 'termCode', 'terms', 'timeRange', 'events', 'courses', 'classes', 'courseForClassId', 'classesForCourseId']);
+    // exportData is the page's own calendar-export text. It is type-checked and never read or exported.
+    keys(data, ['netId', 'termCode', 'terms', 'timeRange', 'events', 'courses', 'classes', 'courseForClassId', 'classesForCourseId'],
+      undefined, ['exportData']);
+    require(!Object.prototype.hasOwnProperty.call(data, 'exportData') || data.exportData === null || typeof data.exportData === 'string',
+      '导出字段类型未知');
 
     const term = parseTerm(data, document);
 
     require(Array.isArray(data.courses) && Array.isArray(data.classes), '课程或组件区域未提供', 'scheduleDataNotFound');
+    const regions = courseRegions(document);
+    if (data.classes.length === 0 && data.courses.length === 0 &&
+      Object.keys(data.courseForClassId || {}).length === 0 && Object.keys(data.classesForCourseId || {}).length === 0 &&
+      regions.length === 0) {
+      fail(NO_ENROLLMENTS, 'noEnrollments');
+    }
     require(data.classes.length > 0 && data.classes.length <= 2000, '空课表状态尚未核验，未生成空快照', 'emptyScheduleUnverified');
     unique(data.courses.map(c => c.id));
     unique(data.classes.map(c => c.id));
 
-    const regions = [...document.querySelectorAll('#courses-list > div')];
     require(regions.length === data.courses.length, '可见课程数量不一致', 'pageMismatch');
     const mapKeys = Object.keys(data.courseForClassId || {});
     const groupKeys = Object.keys(data.classesForCourseId || {});
     require(mapKeys.length === data.classes.length && groupKeys.length === data.courses.length, '课程关联不完整', 'schemaMismatch');
 
-    const rows = parseCourses(data, document, regions);
+    const rows = parseCourses(data, regions);
 
     require(rows.length === data.classes.length && new Set(rows.map(r => r.rowKey)).size === data.classes.length, '组件关联存在遗漏或重复', 'schemaMismatch');
-    require(document.querySelector('#term-code').selectedOptions[0].value === data.termCode, '提取期间学期改变', 'termNotFound');
+    require(selectedTerm(document).code === data.termCode, '提取期间学期改变', 'termNotFound');
 
     const available = Array.isArray(data.terms?.available) ? data.terms.available : [];
     const latestCode = latestTermCode(available);
@@ -807,6 +916,10 @@
       // or any student identity data.
       const reason = (err && err.message) ? err.message : String(err);
       console.error('[MadScheduleExporter] export failed:', reason);
+      if (err && err.code === 'noEnrollments') {
+        showExportStatus('No classes are enrolled in the selected term.\nChoose another term and try again.', 'warning');
+        return;
+      }
       showExportStatus('Unable to export this schedule.\nThe UW Course Schedule page format may have changed.\n\n' + reason, 'error');
     }
   }

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Course Schedule</title></head><body>
+<h1>Course Schedule Calendar</h1>
+<form id="term-select" method="get" action="/courses-schedule/"><label for="term-code">Select Term:</label><select id="term-code" name="termCode"><option value="1272" selected>Fall 2026</option></select><button type="submit">Update</button></form>
+<section id="courses-list" class="mt-4 mb-4"><div class="d-flex d-print-none"><h2 class="fs-2">Courses</h2><button type="button" aria-label="Copy plain text to clipboard"><i class="bi bi-clipboard2-plus-fill"></i></button><div class="text-success fade"><i class="bi bi-check-circle-fill"></i>Courses copied to clipboard!</div></div>
+<div id="course-meetings" class="mt-4"><strong class="fs-3">SYNTH 123: Structural Test Course</strong><br>
+<strong>Weekly Meetings</strong>
+<ul><li><strong id="synthetic-lecture">LEC 001</strong>
+<span>TR Synthetic Room</span><ul><li><em>Synthetic footnote about an enrollment restriction.</em></li></ul></li>
+<li><strong id="synthetic-lab">LAB 301</strong>
+<span> ONLINE</span></li></ul>
+<strong>Exams</strong>
+<ul><li><span>2026-12-18T07:45:00-06:00 - 2026-12-18T09:45:00-06:00
+<span>Location not specified</span></span></li></ul>
+<ul>
+</ul></div>
+<div id="course-meetings" class="mt-4"><strong class="fs-3">SYNTH 200: Live Online Course</strong><br>
+<strong>Weekly Meetings</strong>
+<ul><li><strong id="synthetic-live">LEC 002</strong>
+<span>MTWR ONLINE</span></li></ul>
+<strong>Exams</strong>
+<ul><li><em>None provided</em></li></ul>
+<ul>
+</ul></div>
+<div id="course-meetings" class="mt-4"><strong class="fs-3">SYNTH FLD 399: Field Study &amp; Practice</strong><br>
+<strong>Weekly Meetings</strong>
+<ul></ul>
+<strong>Exams</strong>
+<ul><li><em>None provided</em></li></ul>
+<ul>
+</ul></div>
+</section>
+<script type="module">
+import {initForms} from "/synthetic.js";
+const data = {"netId":"DO-NOT-EXPORT","termCode":"1272","terms":{"present":{"name":"Fall 2026","code":"1272"},"available":[{"name":"Fall 2026","code":"1272"}]},"exportData":"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//synthetic//EN\nSUMMARY:EXPORT-ONLY\nEND:VCALENDAR\n","timeRange":{"earliest":"09:00:00","latest":"18:00:00"},"events":[],"courses":[{"id":"synthetic-course","catalogNumber":"123","subject":"SYNTHETIC SUBJECT","subjectShortDesc":"SYNTH","subjectCode":"000","title":"Structural Test Course","color":"#000000","exams":[{"exam":true,"online":false,"meetingOrExamNumber":"1","location":"Location not specified","dayInitials":null,"start":"2026-12-18T07:45:00-06:00","end":"2026-12-18T09:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}]},{"id":"synthetic-live-course","catalogNumber":"200","subject":"SYNTHETIC SUBJECT","subjectShortDesc":"SYNTH","subjectCode":"000","title":"Live Online Course","color":"#111111","exams":[]},{"id":"synthetic-field-course","catalogNumber":"399","subject":"SYNTHETIC FIELD","subjectShortDesc":"SYNTH FLD","subjectCode":"001","title":"Field Study & Practice","color":"#222222","exams":[]}],"classes":[{"id":"synthetic-lecture","type":"LEC","sectionNumber":"001","meetings":[{"exam":false,"online":false,"meetingOrExamNumber":"1","location":"Synthetic Room","dayInitials":"TR","start":"2023-01-03T14:30:00-06:00","end":"2023-01-03T15:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":["Synthetic footnote about an enrollment restriction."]}],"exams":[{"exam":true,"online":false,"meetingOrExamNumber":"1","location":"Location not specified","dayInitials":null,"start":"2026-12-18T07:45:00-06:00","end":"2026-12-18T09:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}]},{"id":"synthetic-lab","type":"LAB","sectionNumber":"301","meetings":[{"exam":false,"online":true,"meetingOrExamNumber":"1","location":"ONLINE","dayInitials":null,"start":null,"end":null,"startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}],"exams":[]},{"id":"synthetic-live","type":"LEC","sectionNumber":"002","exams":[],"meetings":[{"exam":false,"online":true,"meetingOrExamNumber":"1","location":"ONLINE","dayInitials":"MTWR","start":"2023-01-02T11:00:00-06:00","end":"2023-01-02T12:15:00-06:00","startDate":"2026-09-21T00:00:00-05:00","endDate":"2026-11-08T00:00:00-06:00","footnotes":[]}]},{"id":"synthetic-field","type":"FLD","sectionNumber":"001","exams":[],"meetings":[]}],"courseForClassId":{"synthetic-lecture":{"id":"synthetic-course","catalogNumber":"123","subject":"SYNTHETIC SUBJECT","subjectShortDesc":"SYNTH","subjectCode":"000","title":"Structural Test Course","color":"#000000","exams":[{"exam":true,"online":false,"meetingOrExamNumber":"1","location":"Location not specified","dayInitials":null,"start":"2026-12-18T07:45:00-06:00","end":"2026-12-18T09:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}]},"synthetic-lab":{"id":"synthetic-course","catalogNumber":"123","subject":"SYNTHETIC SUBJECT","subjectShortDesc":"SYNTH","subjectCode":"000","title":"Structural Test Course","color":"#000000","exams":[{"exam":true,"online":false,"meetingOrExamNumber":"1","location":"Location not specified","dayInitials":null,"start":"2026-12-18T07:45:00-06:00","end":"2026-12-18T09:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}]},"synthetic-live":{"id":"synthetic-live-course","catalogNumber":"200","subject":"SYNTHETIC SUBJECT","subjectShortDesc":"SYNTH","subjectCode":"000","title":"Live Online Course","color":"#111111","exams":[]},"synthetic-field":{"id":"synthetic-field-course","catalogNumber":"399","subject":"SYNTHETIC FIELD","subjectShortDesc":"SYNTH FLD","subjectCode":"001","title":"Field Study & Practice","color":"#222222","exams":[]}},"classesForCourseId":{"synthetic-course":[{"id":"synthetic-lecture","type":"LEC","sectionNumber":"001","meetings":[{"exam":false,"online":false,"meetingOrExamNumber":"1","location":"Synthetic Room","dayInitials":"TR","start":"2023-01-03T14:30:00-06:00","end":"2023-01-03T15:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":["Synthetic footnote about an enrollment restriction."]}],"exams":[{"exam":true,"online":false,"meetingOrExamNumber":"1","location":"Location not specified","dayInitials":null,"start":"2026-12-18T07:45:00-06:00","end":"2026-12-18T09:45:00-06:00","startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}]},{"id":"synthetic-lab","type":"LAB","sectionNumber":"301","meetings":[{"exam":false,"online":true,"meetingOrExamNumber":"1","location":"ONLINE","dayInitials":null,"start":null,"end":null,"startDate":"2026-09-02T00:00:00-05:00","endDate":"2026-12-09T00:00:00-06:00","footnotes":[]}],"exams":[]}],"synthetic-live-course":[{"id":"synthetic-live","type":"LEC","sectionNumber":"002","exams":[],"meetings":[{"exam":false,"online":true,"meetingOrExamNumber":"1","location":"ONLINE","dayInitials":"MTWR","start":"2023-01-02T11:00:00-06:00","end":"2023-01-02T12:15:00-06:00","startDate":"2026-09-21T00:00:00-05:00","endDate":"2026-11-08T00:00:00-06:00","footnotes":[]}]}],"synthetic-field-course":[{"id":"synthetic-field","type":"FLD","sectionNumber":"001","exams":[],"meetings":[]}]}};
+</script>
+</body></html>
